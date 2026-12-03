@@ -2,6 +2,18 @@
 
 All notable changes to `@vektis-io/events-schema` are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [Semver](https://semver.org/).
 
+## v1.1.1 — Unreleased
+
+Fix: reject NUL (`\u0000`) characters in event strings. Postgres `text` and `jsonb` cannot store them, so a single NUL made the server's batch insert fail after it had already answered `202`, losing every event in that batch.
+
+### Fixed
+
+- `feature_id`, `customer_id`, `user_id`, `action`, property keys, and string property values now fail validation when they contain `\u0000`. The issue path names the field (for example `["events", 1, "customer_id"]`).
+
+### Constraint impact
+
+- Payloads that contain NUL now return a validation error instead of being accepted and then lost. No other payload changes behavior.
+
 ## v1.1.0 — 2026-05-11
 
 Additive: optional `key` field on `TrackEventsPayload`. Lets the browser SDK send the API key in the request body (alongside `events`) instead of a URL query string on the `sendBeacon` path. Existing payloads without `key` continue to validate.

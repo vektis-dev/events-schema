@@ -12,16 +12,22 @@ export type EventType = (typeof EVENT_TYPES)[number];
 
 export const NON_BILLABLE_EVENT_TYPES: EventType[] = ["customer.identified"];
 
+// Postgres text and jsonb cannot store U+0000, so one NUL would fail the whole
+// batch insert after the server has already accepted it.
+const noNul = (s: string) => !s.includes("\u0000");
+const NO_NUL_MESSAGE = "Must not contain a NUL (\\u0000) character";
+const safeString = () => z.string().refine(noNul, { message: NO_NUL_MESSAGE });
+
 export const trackingEventSchema = z
   .object({
     event_id: z.string().uuid(),
     event_type: z.enum(EVENT_TYPES),
-    feature_id: z.string().min(1).max(255).optional(),
-    customer_id: z.string().min(1).max(255),
-    user_id: z.string().max(255).optional(),
-    action: z.string().max(255).optional(),
+    feature_id: safeString().min(1).max(255).optional(),
+    customer_id: safeString().min(1).max(255),
+    user_id: safeString().max(255).optional(),
+    action: safeString().max(255).optional(),
     properties: z
-      .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+      .record(safeString(), z.union([safeString(), z.number(), z.boolean()]))
       .optional()
       .refine(
         (val) => {
