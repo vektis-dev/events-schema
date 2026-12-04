@@ -171,3 +171,38 @@ describe("trackEventsSchema", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("NUL characters", () => {
+  it.each([
+    ["feature_id", { feature_id: "feat\u0000" }, ["feature_id"]],
+    ["customer_id", { customer_id: "cust\u0000" }, ["customer_id"]],
+    ["user_id", { user_id: "\u0000user" }, ["user_id"]],
+    ["action", { action: "cl\u0000ick" }, ["action"]],
+    ["property value", { properties: { a: "x\u0000y" } }, ["properties", "a"]],
+    ["property key", { properties: { "a\u0000": "x" } }, ["properties", "a\u0000"]],
+  ])("rejects NUL in %s and names the field", (_name, overrides, path) => {
+    const result = trackingEventSchema.safeParse(validEvent(overrides));
+    expect(result.success).toBe(false);
+    // Record-key failures nest the refine message under an "invalid_key" issue.
+    const issue = result.error!.issues.find((i) =>
+      JSON.stringify(i).includes("NUL")
+    );
+    expect(issue).toBeDefined();
+    expect(issue!.path.slice(0, path.length)).toEqual(path);
+  });
+
+  it("rejects the whole batch when one event carries a NUL", () => {
+    const result = trackEventsSchema.safeParse({
+      events: [validEvent(), validEvent({ customer_id: "c\u0000" }), validEvent()],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error!.issues[0]!.path).toEqual(["events", 1, "customer_id"]);
+  });
+
+  it("still accepts other control and unicode characters", () => {
+    const result = trackingEventSchema.safeParse(
+      validEvent({ customer_id: "tab\there ✓", properties: { k: "line\nbreak" } })
+    );
+    expect(result.success).toBe(true);
+  });
+});
